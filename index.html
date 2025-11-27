@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CAP：首席职场战略官 (v3.4 AI Preview)</title>
+    
+    <!-- 核心库 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/frappe-gantt@0.6.1/dist/frappe-gantt.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/frappe-gantt@0.6.1/dist/frappe-gantt.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        :root { --bg-dark: #0f172a; --panel-dark: #1e293b; --accent-green: #10b981; --accent-purple: #8b5cf6; }
+        body { background-color: var(--bg-dark); color: #e2e8f0; font-family: "Microsoft YaHei", sans-serif; overflow: hidden; }
+        ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+        
+        #startup-overlay { position: fixed; inset: 0; background: #000; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+        .scan-line { width: 100%; height: 2px; background: var(--accent-green); opacity: 0.3; position: absolute; animation: scan 2s linear infinite; }
+        @keyframes scan { 0% {top: 0%} 100% {top: 100%} }
+
+        .kanban-card { cursor: grab; transition: all 0.2s; }
+        .kanban-card:hover { transform: translateY(-2px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5); }
+        .kanban-card.dragging { opacity: 0.5; }
+        
+        .timer-display { font-variant-numeric: tabular-nums; }
+        .power-task-glow { box-shadow: 0 0 15px rgba(16, 185, 129, 0.3); border: 1px solid #10b981; }
+        
+        .typing-cursor::after { content: '▋'; animation: blink 1s infinite; color: #8b5cf6; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+        .markdown-body h1, .markdown-body h2 { color: #fff; font-weight: bold; margin-top: 1em; }
+        .markdown-body p { margin-bottom: 0.8em; line-height: 1.6; color: #cbd5e1; }
+        select option { background-color: #1e293b; color: white; }
+        
+        .streaming-placeholder { animation: pulse-bg 1.5s infinite; }
+        @keyframes pulse-bg { 0% { opacity: 0.5; } 50% { opacity: 0.8; } 100% { opacity: 0.5; } }
+    </style>
+</head>
+<body class="flex h-screen">
+
+    <!-- 0. 启动仪式 -->
+    <div id="startup-overlay" onclick="skipStartup()">
+        <div class="scan-line"></div>
+        <div class="text-center">
+            <h1 class="text-5xl font-bold text-green-500 tracking-widest mb-4 font-mono">CAP SYSTEM v3.4</h1>
+            <div id="loader-text" class="text-sm text-gray-400 font-mono">加载 AI 预览模块...</div>
+            <div class="w-64 h-1 bg-gray-800 mt-4 rounded overflow-hidden">
+                <div id="loader-bar" class="h-full bg-green-500 w-0 transition-all duration-300"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 1. 侧边栏 -->
+    <nav class="w-64 bg-slate-900 border-r border-slate-800 flex flex-col justify-between flex-shrink-0">
+        <div>
+            <div class="p-6 border-b border-slate-800">
+                <div class="flex items-center gap-2 text-green-400">
+                    <i data-lucide="crown" class="w-6 h-6"></i>
+                    <span class="font-bold text-lg tracking-tight">战略指挥中心</span>
+                </div>
+            </div>
+            <div class="p-4 space-y-1">
+                <button id="nav-dashboard" onclick="nav('dashboard')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-sm font-medium bg-slate-800 text-white rounded">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i> 总览仪表盘
+                </button>
+                <button id="nav-morning" onclick="nav('morning')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white rounded">
+                    <i data-lucide="coffee" class="w-4 h-4"></i> 早间战略晨会
+                </button>
+                <button id="nav-projects" onclick="nav('projects')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white rounded">
+                    <i data-lucide="trello" class="w-4 h-4"></i> 项目作战室
+                </button>
+                <button id="nav-execution" onclick="nav('execution')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white rounded">
+                    <i data-lucide="zap" class="w-4 h-4"></i> 执行断层修复
+                </button>
+                <button id="nav-analytics" onclick="nav('analytics')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white rounded">
+                    <i data-lucide="bar-chart-2" class="w-4 h-4"></i> 全维数据洞察
+                </button>
+            </div>
+        </div>
+        <div class="p-4 border-t border-slate-800">
+            <button onclick="nav('settings')" class="w-full flex items-center gap-3 px-4 py-2 text-xs text-slate-400 hover:text-white"><i data-lucide="settings" class="w-3 h-3"></i> 设置与备份</button>
+        </div>
+    </nav>
+
+    <!-- 2. 主内容 -->
+    <main class="flex-1 overflow-y-auto bg-slate-900 relative">
+        <header class="h-16 border-b border-slate-800 flex items-center justify-between px-8 sticky top-0 bg-slate-900/95 backdrop-blur z-10">
+            <h2 id="page-title" class="text-xl font-bold text-white">总览仪表盘</h2>
+            <div class="flex items-center gap-4">
+                <div class="flex flex-col items-end">
+                    <span class="text-xs text-slate-400">今日专注</span>
+                    <span id="header-timer" class="text-lg font-bold text-purple-400">0 min</span>
+                </div>
+                <div class="w-px h-8 bg-slate-700"></div>
+                <div class="flex flex-col items-end">
+                    <span class="text-xs text-slate-400">XP (执行力)</span>
+                    <span id="header-xp" class="text-lg font-bold text-green-400">0 XP</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="p-8 max-w-7xl mx-auto">
+            
+            <!-- 仪表盘 -->
+            <div id="view-dashboard" class="view-section space-y-6 animate-fade-in">
+                <div class="bg-gradient-to-r from-slate-800 to-slate-900 p-6 rounded-xl border border-slate-700 shadow-lg relative overflow-hidden">
+                    <div class="relative z-10">
+                        <h3 class="text-sm text-green-400 font-bold uppercase tracking-wider mb-2">今日核心原则</h3>
+                        <p class="text-2xl text-white font-serif italic">"Power > Fun. 所有的产出必须是可见的货币。"</p>
+                    </div>
+                    <i data-lucide="zap" class="absolute -right-4 -bottom-4 w-48 h-48 text-slate-800 opacity-50"></i>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-slate-800 p-6 rounded-lg border border-slate-700">
+                        <h4 class="text-slate-400 text-sm mb-2">战略状态</h4>
+                        <p id="dash-strat-status" class="text-2xl font-bold text-red-500">未部署</p>
+                        <button onclick="nav('morning')" class="text-xs text-blue-400 hover:underline mt-2">前往部署 &rarr;</button>
+                    </div>
+                    <div class="bg-slate-800 p-6 rounded-lg border border-slate-700">
+                        <h4 class="text-slate-400 text-sm mb-2">活跃项目</h4>
+                        <p id="dash-active-projects" class="text-2xl font-bold text-white">0</p>
+                    </div>
+                    <div class="bg-slate-800 p-6 rounded-lg border border-slate-700 hover:border-purple-500 transition cursor-pointer group" onclick="checkDailyReview(true)">
+                        <h4 class="text-slate-400 text-sm mb-2 group-hover:text-purple-400">复盘状态</h4>
+                        <div class="flex items-center gap-2">
+                            <div class="p-2 bg-purple-900/50 rounded-full"><i data-lucide="brain-circuit" class="w-5 h-5 text-purple-400"></i></div>
+                            <span class="font-bold text-purple-200">生成 AI 复盘</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="dashboard-power-task-card" class="hidden bg-slate-800/50 border border-green-500/50 p-6 rounded-lg mt-4">
+                    <div class="flex items-center gap-2 mb-2">
+                        <i data-lucide="crosshair" class="text-green-400 w-5 h-5"></i>
+                        <h4 class="font-bold text-white">今日唯一要务</h4>
+                    </div>
+                    <p id="dashboard-power-task-text" class="text-xl text-slate-200 font-mono">...</p>
+                    <button onclick="nav('execution'); document.getElementById('micro-input').value = document.getElementById('dashboard-power-task-text').innerText" class="mt-4 text-xs bg-green-600/20 text-green-400 px-3 py-1 rounded hover:bg-green-600/30 transition">👉 立即切片执行</button>
+                </div>
+            </div>
+
+            <!-- 晨会 -->
+            <div id="view-morning" class="view-section hidden space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div class="space-y-6">
+                        <div class="bg-slate-800 p-6 rounded border-l-4 border-green-500 shadow-lg">
+                            <label class="block text-sm font-bold text-green-400 mb-2 uppercase">👑 步骤 A：权力审查 (Power)</label>
+                            <textarea id="input-power" class="w-full bg-slate-900 border border-slate-700 rounded p-3 text-white h-24 focus:outline-none focus:border-green-500" placeholder="只写一件事。做完这件事，今天就算没白过。"></textarea>
+                        </div>
+                        <div class="bg-slate-800 p-6 rounded border-l-4 border-blue-500">
+                            <label class="block text-sm font-bold text-blue-400 mb-2 uppercase">👁️ 步骤 C：社交地图 (Visibility)</label>
+                            <input id="input-stakeholder" type="text" class="w-full bg-slate-900 border border-slate-700 rounded p-3 text-white focus:outline-none focus:border-blue-500" placeholder="今天谁必须看到你？">
+                        </div>
+                    </div>
+                    <div class="space-y-6">
+                        <div class="bg-slate-800 p-6 rounded border-l-4 border-red-500">
+                            <label class="block text-sm font-bold text-red-400 mb-2 uppercase">🗑️ 步骤 B：剔除低价值</label>
+                            <textarea id="input-trash" class="w-full bg-slate-900 border border-slate-700 rounded p-3 text-white h-24 focus:outline-none focus:border-red-500" placeholder="那些假装工作的任务..."></textarea>
+                        </div>
+                        <button onclick="saveMorningStrategy()" class="w-full h-32 bg-slate-800 border-2 border-dashed border-slate-600 rounded-xl flex flex-col items-center justify-center text-slate-400 hover:border-green-500 hover:text-green-500 hover:bg-slate-800/50 transition-all transform hover:scale-[1.02]">
+                            <i data-lucide="lock" class="w-8 h-8 mb-2"></i>
+                            <span class="font-bold">锁定并同步到作战室</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 项目作战室 -->
+            <div id="view-projects" class="view-section hidden h-full flex flex-col">
+                <div class="flex justify-between items-center mb-6">
+                    <div class="flex gap-2">
+                        <div class="relative">
+                            <input id="quick-add-input" type="text" class="bg-slate-800 border border-slate-600 rounded-l px-4 py-2 text-white w-64 focus:border-green-500 focus:outline-none" placeholder="快速添加任务...">
+                            <button onclick="quickAddProject()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-r border-y border-r border-slate-600 absolute right-0 top-0 h-full">↵</button>
+                        </div>
+                    </div>
+                    <button onclick="openProjectModal()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded text-sm font-bold flex items-center gap-2">
+                        <i data-lucide="plus"></i> 详细立项
+                    </button>
+                </div>
+
+                <div id="project-kanban" class="grid grid-cols-3 gap-6 flex-1 overflow-x-auto pb-4">
+                    <div class="bg-slate-800/50 rounded-lg p-4 flex flex-col h-full border border-slate-700">
+                        <h4 class="text-sm font-bold text-slate-400 mb-4 flex justify-between"><span>📥 待办</span> <span class="bg-slate-700 px-2 rounded text-xs" id="count-todo">0</span></h4>
+                        <div id="col-todo" class="kanban-col space-y-3 flex-1" ondrop="drop(event)" ondragover="allowDrop(event)" data-status="todo"></div>
+                    </div>
+                    <div class="bg-slate-800/50 rounded-lg p-4 flex flex-col h-full border border-slate-700 bg-gradient-to-b from-slate-800 to-slate-900">
+                        <h4 class="text-sm font-bold text-blue-400 mb-4 flex justify-between"><span>🔥 推进中</span> <span class="bg-slate-700 px-2 rounded text-xs" id="count-progress">0</span></h4>
+                        <div id="col-progress" class="kanban-col space-y-3 flex-1" ondrop="drop(event)" ondragover="allowDrop(event)" data-status="progress"></div>
+                    </div>
+                    <div class="bg-slate-800/50 rounded-lg p-4 flex flex-col h-full border border-slate-700">
+                        <h4 class="text-sm font-bold text-green-400 mb-4 flex justify-between"><span>✅ 已完成</span> <span class="bg-slate-700 px-2 rounded text-xs" id="count-done">0</span></h4>
+                        <div id="col-done" class="kanban-col space-y-3 flex-1" ondrop="drop(event)" ondragover="allowDrop(event)" data-status="done"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 执行修复 -->
+            <div id="view-execution" class="view-section hidden space-y-8">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="lg:col-span-2 bg-slate-800 p-8 rounded-xl border border-slate-700 shadow-2xl">
+                        <div class="mb-6"><h3 class="text-2xl font-bold text-white mb-2 flex items-center gap-2"><i data-lucide="scissors" class="text-green-500"></i> 多巴胺微切片</h3><p class="text-slate-400 text-sm">把大任务切碎到像喂婴儿一样简单。</p></div>
+                        
+                        <div class="flex gap-2 mb-6">
+                            <input id="micro-input" type="text" class="flex-1 bg-slate-900 border border-slate-600 rounded p-4 text-lg text-white focus:border-green-500 focus:outline-none" placeholder="输入任务（如：写周报），按回车或点击 AI 拆解..." onkeydown="if(event.key === 'Enter') addMicroTaskFromInput()">
+                            <button id="btn-add-manual" onclick="addMicroTaskFromInput()" class="bg-slate-700 hover:bg-slate-600 text-white px-4 rounded font-bold" title="手动添加"><i data-lucide="plus"></i></button>
+                            <button id="btn-ai-split" onclick="generateMicroSteps()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 rounded font-bold transition-all flex items-center gap-2 whitespace-nowrap" title="AI 智能拆解">
+                                <i data-lucide="wand-2" class="w-4 h-4"></i> <span class="text-sm hidden md:inline">AI 拆解</span>
+                            </button>
+                        </div>
+
+                        <div id="micro-tasks-list" class="space-y-3 mb-6"></div>
+                        
+                        <button onclick="document.getElementById('micro-input').focus()" class="w-full py-3 border-2 border-dashed border-slate-700 text-slate-500 rounded hover:border-slate-500 hover:text-slate-300 transition mb-6 text-sm">
+                            点击上方输入框继续添加步骤...
+                        </button>
+
+                        <button onclick="claimXP()" class="w-full bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 text-white font-bold py-4 rounded-lg shadow-lg transform transition active:scale-95 flex items-center justify-center gap-2 text-lg"><i data-lucide="check-circle"></i> 完成切片 (+10 XP)</button>
+                    </div>
+
+                    <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 flex flex-col items-center justify-center min-h-[300px]">
+                        <h4 class="text-slate-400 font-bold mb-4 uppercase text-sm flex items-center gap-2"><i data-lucide="timer"></i> 战术计时器</h4>
+                        <div class="text-6xl font-mono text-white font-bold mb-6 timer-display" id="timer-display">25:00</div>
+                        <div class="flex gap-4 w-full">
+                            <button onclick="startTimer()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded font-bold">开始</button>
+                            <button onclick="resetTimer()" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white py-3 rounded font-bold">重置</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 全维数据分析 -->
+            <div id="view-analytics" class="view-section hidden space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-slate-800 p-6 rounded border border-slate-700">
+                        <h4 class="text-sm font-bold text-slate-400 mb-4">执行力趋势 (XP)</h4>
+                        <canvas id="chart-xp"></canvas>
+                    </div>
+                    <div class="bg-slate-800 p-6 rounded border border-slate-700">
+                        <h4 class="text-sm font-bold text-slate-400 mb-4">深度专注时长 (Timer)</h4>
+                        <canvas id="chart-timer"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 设置 -->
+            <div id="view-settings" class="view-section hidden space-y-6">
+                 <div class="bg-slate-800 p-6 rounded border border-slate-700 border-l-4 border-l-purple-500">
+                    <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                        <i data-lucide="cpu" class="text-purple-400"></i> AI 核心配置
+                    </h3>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">API Base URL</label>
+                            <input type="text" id="api-url-input" class="w-full bg-slate-900 border border-slate-600 rounded p-2 text-white text-sm" placeholder="如: api.aihubmix.com">
+                            <p class="text-xs text-slate-500 mt-1">系统会自动补全 https:// 和 /v1</p>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">API Key</label>
+                            <input type="password" id="api-key-input" class="w-full bg-slate-900 border border-slate-600 rounded p-2 text-white text-sm" placeholder="sk-...">
+                        </div>
+                        <div class="bg-slate-700/30 p-4 rounded border border-slate-600">
+                            <div class="flex gap-2 mb-2">
+                                <input type="text" id="model-filter-input" class="flex-1 bg-slate-900 border border-slate-600 rounded p-2 text-white text-sm" placeholder="过滤关键词 (如: gpt, claude)">
+                                <button onclick="fetchModels()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded text-sm font-bold whitespace-nowrap flex items-center gap-1"><i data-lucide="refresh-cw" class="w-3 h-3"></i> 连接并获取</button>
+                            </div>
+                            <select id="model-select" class="w-full bg-slate-900 border border-slate-600 rounded p-2 text-white text-sm"><option value="" disabled selected>请先配置并获取...</option></select>
+                        </div>
+                        <button onclick="saveAISettings()" class="w-full bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded text-sm font-bold">保存配置</button>
+                    </div>
+                </div>
+                 <div class="bg-slate-800 p-6 rounded border border-slate-700">
+                    <h3 class="text-lg font-bold text-white mb-4">💾 数据管理</h3>
+                    <div class="flex gap-4">
+                        <button onclick="exportData()" class="bg-blue-600 px-4 py-2 rounded text-white hover:bg-blue-700">导出</button>
+                        <label class="bg-slate-600 px-4 py-2 rounded text-white hover:bg-slate-500 cursor-pointer">恢复<input type="file" class="hidden" onchange="importData(this)"></label>
+                        <button onclick="resetData()" class="bg-red-600 px-4 py-2 rounded text-white hover:bg-red-700 ml-auto">重置</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 模态框: 立项 -->
+    <div id="modal-project" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 backdrop-blur-sm">
+        <div class="bg-slate-900 p-8 rounded-xl border border-slate-700 w-full max-w-2xl shadow-2xl">
+            <h3 class="text-2xl font-bold text-white mb-6">新项目立项评估</h3>
+            <input id="new-proj-name" type="text" class="w-full bg-slate-800 border border-slate-600 p-3 rounded text-white mb-4" placeholder="项目名称">
+            <div class="p-4 bg-slate-800 rounded border border-slate-700 space-y-4 mb-6">
+                <p class="text-sm text-slate-400">权力评分 (0-10):</p>
+                <div class="grid grid-cols-2 gap-4">
+                    <div><label class="text-xs text-green-400">相关性</label><input type="range" id="score-1" min="0" max="10" value="5" class="w-full accent-green-500"></div>
+                    <div><label class="text-xs text-blue-400">可见性</label><input type="range" id="score-2" min="0" max="10" value="5" class="w-full accent-blue-500"></div>
+                    <div><label class="text-xs text-purple-400">稀缺性</label><input type="range" id="score-3" min="0" max="10" value="5" class="w-full accent-purple-500"></div>
+                    <div><label class="text-xs text-orange-400">杠杆率</label><input type="range" id="score-4" min="0" max="10" value="5" class="w-full accent-orange-500"></div>
+                </div>
+            </div>
+            <div class="flex justify-end gap-4">
+                <button onclick="closeProjectModal()" class="text-slate-400 hover:text-white">取消</button>
+                <button onclick="createProject()" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded font-bold">提交</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 新增：AI 拆解预览模态框 -->
+    <div id="modal-ai-preview" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 backdrop-blur-sm">
+        <div class="bg-slate-900 p-8 rounded-xl border border-purple-600 w-full max-w-lg shadow-2xl flex flex-col max-h-[80vh]">
+            <h3 class="text-2xl font-bold text-white mb-2 flex items-center gap-2">
+                <i data-lucide="sparkles" class="text-purple-400"></i> AI 拆解预览
+            </h3>
+            <p class="text-slate-400 text-sm mb-4">请勾选或修改你需要的步骤：</p>
+            
+            <div id="ai-preview-list" class="space-y-2 overflow-y-auto flex-1 min-h-[200px] p-2 bg-slate-800 rounded border border-slate-700">
+                <!-- 动态内容 -->
+                <div class="text-slate-500 text-center mt-10 animate-pulse">正在生成策略...</div>
+            </div>
+
+            <div class="flex justify-end gap-4 mt-6 pt-4 border-t border-slate-700">
+                <button onclick="closeAIPreviewModal()" class="text-slate-400 hover:text-white">取消</button>
+                <button onclick="confirmAISteps()" class="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2 rounded font-bold flex items-center gap-2">
+                    <i data-lucide="check"></i> 确认添加
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-review" class="fixed inset-0 bg-black/90 hidden items-center justify-center z-50 overflow-y-auto">
+        <div class="bg-slate-900 p-8 rounded-xl border border-purple-600 w-full max-w-3xl m-4 shadow-2xl">
+            <div class="flex items-center gap-3 mb-6">
+                <div class="p-2 bg-purple-900 rounded-full"><i data-lucide="bot" class="w-6 h-6 text-purple-400"></i></div>
+                <h3 class="text-2xl font-bold text-white">AI 战略复盘报告</h3>
+                <span class="text-xs bg-purple-800 text-purple-200 px-2 py-1 rounded" id="ai-mode-badge">Local Mode</span>
+            </div>
+            <div id="ai-review-content" class="markdown-body bg-slate-800 p-6 rounded-lg text-slate-300 text-sm leading-relaxed mb-6 min-h-[300px] overflow-y-auto border border-slate-700 shadow-inner h-[50vh]">正在连接战术核心...</div>
+            <div class="flex justify-end gap-4">
+                <button onclick="generateAIReview()" class="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2 rounded font-bold flex items-center gap-2"><i data-lucide="refresh-cw" class="w-4 h-4"></i> 重新生成</button>
+                <button onclick="closeReviewModal()" class="bg-slate-700 hover:bg-slate-600 text-white px-6 py-2 rounded font-bold">关闭</button>
+            </div>
+        </div>
+    </div>
+    <div id="sms-toast" class="fixed top-4 right-4 bg-white text-slate-900 p-4 rounded-xl shadow-2xl transform translate-x-96 transition-transform duration-500 z-50 max-w-sm border-l-4 border-green-500 flex gap-3 items-start">
+        <div class="bg-green-100 p-2 rounded-full"><i data-lucide="message-square" class="w-5 h-5 text-green-600"></i></div>
+        <div><h4 class="font-bold text-sm">CAP 系统提醒</h4><p class="text-sm text-slate-600 mt-1">保持专注。</p></div>
+    </div>
+
+    <script>
+        const DB_KEY = 'CAP_PRO_V3_3_3_DATA'; // Update DB Key
+        let appData = { strategies: [], projects: [], microTasks: [], xpLog: [], timerLog: [], reviews: [], apiBaseUrl: '', apiKey: '', selectedModel: '', lastLogin: null };
+
+        // URL 统一修正助手
+        function normalizeUrl(url) {
+            if (!url) return '';
+            let normalized = url.trim();
+            if (!normalized.startsWith('http')) normalized = 'https://' + normalized;
+            if (normalized.endsWith('/')) normalized = normalized.slice(0, -1);
+            if (!normalized.endsWith('/v1')) normalized += '/v1';
+            return normalized;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => { loadData(); lucide.createIcons(); setTimeout(() => { document.getElementById('loader-bar').style.width = '100%'; setTimeout(skipStartup, 2000); }, 100); });
+        function skipStartup() { document.getElementById('startup-overlay').style.opacity = '0'; setTimeout(() => document.getElementById('startup-overlay').style.display = 'none', 500); checkDailyReview(); }
+
+        function loadData() {
+            const raw = localStorage.getItem(DB_KEY);
+            if (raw) { const saved = JSON.parse(raw); appData = { ...appData, ...saved }; if(!appData.timerLog) appData.timerLog = []; }
+            if(appData.apiBaseUrl) document.getElementById('api-url-input').value = appData.apiBaseUrl;
+            if(appData.apiKey) document.getElementById('api-key-input').value = appData.apiKey;
+            refreshUI();
+        }
+        function saveData() { localStorage.setItem(DB_KEY, JSON.stringify(appData)); refreshUI(); }
+        function refreshUI() { renderDashboard(); renderKanban(); renderMicroTasks(); }
+        function nav(viewId) {
+            document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+            document.getElementById('view-' + viewId).classList.remove('hidden');
+            document.querySelectorAll('.nav-btn').forEach(btn => { btn.classList.remove('bg-slate-800', 'text-white'); btn.classList.add('text-slate-300'); });
+            const active = document.getElementById('nav-' + viewId);
+            if(active) { active.classList.remove('text-slate-300'); active.classList.add('bg-slate-800', 'text-white'); }
+            if(viewId === 'analytics') renderCharts();
+        }
+
+        // ================= AI TASK DECOMPOSITION (PREVIEW & EDIT) =================
+        
+        // 1. 打开模态框并开始生成
+        async function generateMicroSteps() {
+            const input = document.getElementById('micro-input');
+            const taskDescription = input.value.trim();
+            const normalizedBaseUrl = normalizeUrl(appData.apiBaseUrl);
+            
+            if (!appData.apiKey || !normalizedBaseUrl) {
+                if(confirm("⚠️ 未配置 AI。是否使用默认模版？(配置API可启用智能拆解)")) {
+                     loadTemplate(); // Fallback
+                }
+                return;
+            }
+
+            if (!taskDescription) { alert("请先输入任务！"); input.focus(); return; }
+
+            // Open Modal
+            const modal = document.getElementById('modal-ai-preview');
+            const listContainer = document.getElementById('ai-preview-list');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            listContainer.innerHTML = '<div class="text-slate-500 text-center mt-10 animate-pulse">AI 正在思考策略...</div>';
+            
+            // Stream Request
+            try {
+                const systemPrompt = `任务：将 '${taskDescription}' 拆解为3-6个极度简单、无脑、低阻力的微步骤。
+                格式：每行一个步骤。不要序号。不要Markdown。使用中文。动词开头。
+                例如：
+                打开文档
+                写下标题
+                列出大纲`;
+
+                const response = await fetch(`${normalizedBaseUrl}/chat/completions`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${appData.apiKey}` },
+                    body: JSON.stringify({
+                        model: appData.selectedModel || 'gpt-3.5-turbo',
+                        messages: [ { role: "system", content: systemPrompt } ],
+                        stream: true,
+                        max_tokens: 200,
+                        temperature: 0.7
+                    })
+                });
+
+                if (!response.ok) throw new Error(`API 错误: ${response.status}`);
+
+                listContainer.innerHTML = ''; // Clear loading msg
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = "";
+                
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    const chunk = decoder.decode(value, { stream: true });
+                    const lines = (buffer + chunk).split('\n');
+                    buffer = lines.pop(); 
+
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            const jsonStr = line.slice(6).trim();
+                            if (jsonStr === '[DONE]') continue;
+                            try {
+                                const json = JSON.parse(jsonStr);
+                                const content = json.choices[0]?.delta?.content || "";
+                                if (content) await processAIPreviewStream(content, listContainer);
+                            } catch (e) {}
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error(error);
+                alert(error.message);
+                closeAIPreviewModal();
+            }
+        }
+        
+        // 2. 处理流式文本并添加到预览列表
+        let aiStreamBuffer = "";
+        async function processAIPreviewStream(textChunk, container) {
+            aiStreamBuffer += textChunk;
+            if (aiStreamBuffer.includes('\n')) {
+                const lines = aiStreamBuffer.split('\n');
+                aiStreamBuffer = lines.pop(); 
+                for (const line of lines) {
+                    const cleanLine = line.replace(/^[0-9\-\.\s]+/, '').trim(); // Remove bullets
+                    if (cleanLine.length > 0) {
+                        createAIPreviewItem(cleanLine, container);
+                    }
+                }
+            }
+        }
+
+        // 3. 创建预览列表项 (带勾选框和输入框)
+        function createAIPreviewItem(text, container) {
+            const div = document.createElement('div');
+            div.className = "flex items-center gap-2 bg-slate-900/50 p-2 rounded border border-slate-700";
+            div.innerHTML = `
+                <input type="checkbox" checked class="accent-purple-500 w-5 h-5 cursor-pointer ai-step-check">
+                <input type="text" value="${text}" class="bg-transparent border-none text-slate-200 text-sm flex-1 focus:outline-none focus:ring-1 focus:ring-purple-500 rounded px-2 ai-step-input">
+            `;
+            container.appendChild(div);
+            // Scroll to bottom
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // 4. 确认添加步骤
+        function confirmAISteps() {
+            const container = document.getElementById('ai-preview-list');
+            const checks = container.querySelectorAll('.ai-step-check');
+            const inputs = container.querySelectorAll('.ai-step-input');
+            let count = 0;
+
+            checks.forEach((check, index) => {
+                if (check.checked) {
+                    const text = inputs[index].value.trim();
+                    if (text) {
+                        appData.microTasks.push({ id: Date.now() + Math.random(), text: text, done: false });
+                        count++;
+                    }
+                }
+            });
+
+            if (count > 0) {
+                saveData();
+                confetti({ particleCount: 50, spread: 50, origin: { y: 0.6 } });
+                document.getElementById('micro-input').value = ''; // Clear main input
+            }
+            
+            closeAIPreviewModal();
+        }
+
+        function closeAIPreviewModal() {
+            const modal = document.getElementById('modal-ai-preview');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            document.getElementById('ai-preview-list').innerHTML = ''; // Reset
+            aiStreamBuffer = ""; // Reset buffer
+        }
+
+        // ================= NORMAL ADD LOGIC =================
+        function addMicroTaskFromInput() {
+            const input = document.getElementById('micro-input');
+            const text = input.value.trim();
+            if(text) { appData.microTasks.push({ id: Date.now(), text, done: false }); input.value = ''; saveData(); input.focus(); }
+        }
+
+        function renderMicroTasks() {
+            const list = document.getElementById('micro-tasks-list'); list.innerHTML = '';
+            appData.microTasks.forEach(t => {
+                const div = document.createElement('div');
+                div.className = "flex items-center p-3 bg-slate-700/50 rounded hover:bg-slate-700 transition cursor-pointer group";
+                div.onclick = () => toggleMicroTask(t.id);
+                div.innerHTML = `<div class="w-6 h-6 border-2 border-slate-500 rounded mr-3 flex items-center justify-center ${t.done ? 'bg-green-500 border-green-500' : ''} transition-colors">${t.done ? '<i data-lucide="check" class="w-4 h-4 text-white"></i>' : ''}</div><span class="${t.done ? 'line-through text-slate-500' : 'text-slate-200'} flex-1 text-lg select-none">${t.text}</span><button onclick="event.stopPropagation(); deleteMicroTask(${t.id})" class="text-slate-500 hover:text-red-400 px-2 opacity-0 group-hover:opacity-100 transition-opacity"><i data-lucide="trash-2" class="w-4 h-4"></i></button>`;
+                list.appendChild(div);
+            });
+            lucide.createIcons();
+        }
+        function toggleMicroTask(id) { const t = appData.microTasks.find(x => x.id === id); if(t) { t.done = !t.done; saveData(); } }
+        function deleteMicroTask(id) { appData.microTasks = appData.microTasks.filter(x => x.id !== id); saveData(); }
+        function claimXP() { if(appData.microTasks.length === 0 || !appData.microTasks.every(t => t.done)) return alert("请先完成步骤！"); confetti(); appData.xpLog.push({ date: new Date().toISOString().split('T')[0], amount: 10 }); appData.microTasks = []; saveData(); }
+        
+        function saveMorningStrategy() {
+            const power = document.getElementById('input-power').value;
+            if(power.length < 2) return alert("写点什么吧！");
+            appData.strategies.push({ date: new Date().toISOString(), power, trash: document.getElementById('input-trash').value, stake: document.getElementById('input-stakeholder').value });
+            appData.projects.unshift({ id: 'auto_' + Date.now(), name: "⭐ " + power, score: 30, status: 'todo', end: new Date().toISOString().split('T')[0] });
+            saveData(); alert("✅ 战略已锁定！"); nav('dashboard');
+        }
+        function renderDashboard() {
+            const today = new Date().toISOString().split('T')[0];
+            const hasStrat = appData.strategies.some(s => s.date.startsWith(today));
+            const stratStatusEl = document.getElementById('dash-strat-status');
+            if (stratStatusEl) {
+                stratStatusEl.innerText = hasStrat ? '已部署' : '未部署';
+                stratStatusEl.className = hasStrat ? 'text-2xl font-bold text-green-500' : 'text-2xl font-bold text-red-500';
+            }
+            const activeCount = appData.projects.filter(p => p.status === 'progress').length;
+            const activeEl = document.getElementById('dash-active-projects');
+            if (activeEl) activeEl.innerText = activeCount;
+            const headerXp = document.getElementById('header-xp');
+            if (headerXp) headerXp.innerText = appData.xpLog.reduce((a,b)=>a+b.amount, 0) + " XP";
+            
+            const lastStrat = appData.strategies[appData.strategies.length - 1];
+            const powerCard = document.getElementById('dashboard-power-task-card');
+            const powerText = document.getElementById('dashboard-power-task-text');
+            
+            if (lastStrat && lastStrat.date.startsWith(today)) {
+                if(powerCard) powerCard.classList.remove('hidden');
+                if(powerText) powerText.innerText = lastStrat.power;
+            }
+        }
+        function renderKanban() { 
+            const cols = { todo: document.getElementById('col-todo'), progress: document.getElementById('col-progress'), done: document.getElementById('col-done') };
+            Object.values(cols).forEach(c => c.innerHTML = '');
+            appData.projects.forEach(p => {
+                const card = document.createElement('div');
+                card.className = `kanban-card bg-slate-700 p-3 rounded mb-3 border-l-4 ${p.score >= 25 ? 'border-green-500' : 'border-slate-500'}`;
+                card.draggable = true; card.id = p.id;
+                card.innerHTML = `<div class="flex justify-between mb-1"><span class="font-bold text-white text-sm truncate">${p.name}</span><span class="text-xs bg-slate-900 px-1 rounded text-slate-400">${p.score}</span></div><div class="flex justify-end"><button onclick="deleteProject('${p.id}')" class="text-slate-500 hover:text-red-400 text-xs">&times;</button></div>`;
+                card.addEventListener('dragstart', (e) => { e.dataTransfer.setData("text/plain", p.id); e.target.classList.add('dragging'); });
+                cols[p.status].appendChild(card);
+            });
+        }
+        function allowDrop(ev) { ev.preventDefault(); }
+        function drop(ev) {
+            ev.preventDefault();
+            const data = ev.dataTransfer.getData("text/plain");
+            const targetCol = ev.target.closest('.kanban-col');
+            if(targetCol) { const idx = appData.projects.findIndex(p => p.id === data); if(idx > -1) { appData.projects[idx].status = targetCol.getAttribute('data-status'); saveData(); } }
+        }
+        function deleteProject(id) { if(confirm("删除?")) { appData.projects = appData.projects.filter(p => p.id !== id); saveData(); } }
+        function quickAddProject() {
+            const input = document.getElementById('quick-add-input'); if(!input.value.trim()) return;
+            appData.projects.push({ id: 'quick_' + Date.now(), name: input.value, score: 10, status: 'todo', end: new Date().toISOString().split('T')[0] }); saveData(); input.value = '';
+        }
+        
+        let timerInterval; let timeLeft = 25 * 60;
+        function startTimer() {
+            if(timerInterval) return;
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                const m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+                const s = (timeLeft % 60).toString().padStart(2, '0');
+                document.getElementById('timer-display').innerText = `${m}:${s}`;
+                if(timeLeft <= 0) { clearInterval(timerInterval); alert("专注结束！"); appData.timerLog.push({ date: new Date().toISOString().split('T')[0], duration: 25 }); saveData(); resetTimer(false); }
+            }, 1000);
+        }
+        function resetTimer(clear=true) { if(clear && timerInterval) clearInterval(timerInterval); timerInterval = null; timeLeft = 25 * 60; document.getElementById('timer-display').innerText = "25:00"; }
+        
+        let charts = {};
+        function renderCharts() {
+            const last7Days = [...Array(7).keys()].map(i => { const d = new Date(); d.setDate(d.getDate()-(6-i)); return d.toISOString().split('T')[0]; });
+            if(charts.xp) charts.xp.destroy();
+            const xpData = last7Days.map(date => appData.xpLog.filter(x => x.date === date).reduce((sum, i) => sum + i.amount, 0));
+            charts.xp = new Chart(document.getElementById('chart-xp').getContext('2d'), { type: 'line', data: { labels: last7Days, datasets: [{ label: 'XP', data: xpData, borderColor: '#10b981', tension: 0.4 }] } });
+            if(charts.timer) charts.timer.destroy();
+            const timerData = last7Days.map(date => appData.timerLog.filter(x => x.date === date).reduce((sum, i) => sum + i.duration, 0));
+            charts.timer = new Chart(document.getElementById('chart-timer').getContext('2d'), { type: 'bar', data: { labels: last7Days, datasets: [{ label: '专注分钟', data: timerData, backgroundColor: '#8b5cf6' }] } });
+        }
+        
+        function saveAISettings() {
+            const rawUrl = document.getElementById('api-url-input').value;
+            appData.apiBaseUrl = rawUrl; // Save raw user input
+            appData.apiKey = document.getElementById('api-key-input').value.trim();
+            if(document.getElementById('model-select').value) appData.selectedModel = document.getElementById('model-select').value; 
+            saveData(); 
+            alert("配置已保存！\n实际请求地址: " + normalizeUrl(rawUrl)); 
+        }
+
+        async function fetchModels() {
+            const normalizedBaseUrl = normalizeUrl(document.getElementById('api-url-input').value);
+            const apiKey = document.getElementById('api-key-input').value.trim();
+            const filter = document.getElementById('model-filter-input').value.toLowerCase();
+            const select = document.getElementById('model-select'); 
+            
+            if(!normalizedBaseUrl || !apiKey) return alert("请先填写完整的 API URL 和 Key");
+
+            select.innerHTML = '<option>正在连接...</option>';
+            try {
+                const res = await fetch(`${normalizedBaseUrl}/models`, { headers: { 'Authorization': `Bearer ${apiKey}` } });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                
+                const data = await res.json();
+                let models = data.data || [];
+                
+                if (filter) models = models.filter(m => m.id.toLowerCase().includes(filter));
+                models.sort((a, b) => a.id.localeCompare(b.id));
+                
+                select.innerHTML = '';
+                if (models.length === 0) {
+                     select.innerHTML = '<option>未找到匹配模型</option>';
+                } else {
+                    models.forEach(m => { const opt = document.createElement('option'); opt.value = m.id; opt.text = m.id; select.appendChild(opt); });
+                    alert(`成功！加载了 ${models.length} 个模型。请在下拉框中选择。`);
+                    appData.selectedModel = models[0].id; 
+                }
+            } catch (e) { 
+                console.error(e);
+                if (e.message.includes("Failed to fetch")) {
+                    alert("连接失败：您的浏览器拦截了跨域请求(CORS)，或者 URL 错误。\n建议检查 URL 是否包含 /v1，或尝试使用支持 CORS 的服务商（如 OpenRouter）。");
+                } else {
+                    alert(`连接失败: ${e.message}`); 
+                }
+                select.innerHTML = '<option>连接失败</option>'; 
+            }
+        }
+        
+        function checkDailyReview(manual = false) {
+            const today = new Date().toISOString().split('T')[0];
+            const reviewed = appData.reviews.some(r => r.date === today);
+            if((new Date().getHours() >= 18 && !reviewed) || manual) {
+                document.getElementById('modal-review').classList.remove('hidden');
+                document.getElementById('modal-review').classList.add('flex');
+                if(manual) generateAIReview();
+            }
+        }
+        async function generateAIReview() {
+             const contentEl = document.getElementById('ai-review-content'); 
+             contentEl.innerHTML = 'AI 正在分析战局...';
+             
+             const today = new Date().toISOString().split('T')[0];
+             const ctx = { 
+                 xp: appData.xpLog.filter(x => x.date === today).reduce((a,b)=>a+b.amount, 0),
+                 focus: appData.timerLog.filter(x => x.date === today).reduce((a,b)=>a+b.duration, 0),
+                 strat: !!appData.strategies.find(s => s.date.startsWith(today))
+             };
+             
+             const normalizedBaseUrl = normalizeUrl(appData.apiBaseUrl);
+
+             if (appData.apiKey && normalizedBaseUrl) {
+                 try {
+                     const res = await fetch(`${normalizedBaseUrl}/chat/completions`, {
+                         method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${appData.apiKey}` },
+                         body: JSON.stringify({ 
+                             model: appData.selectedModel || 'gpt-3.5-turbo', 
+                             messages: [{role: "system", content: "你是马基雅维利职场教练。简短毒舌地点评用户今日表现。"}, {role: "user", content: JSON.stringify(ctx)}] 
+                         })
+                     });
+                     const json = await res.json();
+                     contentEl.innerHTML = marked.parse(json.choices[0].message.content);
+                 } catch(e) { contentEl.innerHTML = "AI 错误: " + e.message; }
+             } else {
+                 contentEl.innerHTML = `本地复盘：XP ${ctx.xp}, 专注 ${ctx.focus}min。` + (ctx.strat ? "有战略。" : "无战略！");
+             }
+        }
+        function closeReviewModal() { document.getElementById('modal-review').classList.add('hidden'); document.getElementById('modal-review').classList.remove('flex'); }
+        
+        function exportData() { const a = document.createElement('a'); a.href = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(appData)); a.download = "CAP_Backup.json"; a.click(); }
+        function importData(input) { const r = new FileReader(); r.onload = (e) => { appData = JSON.parse(e.target.result); saveData(); location.reload(); }; r.readAsText(input.files[0]); }
+        function resetData() { if(confirm("清空?")) { localStorage.removeItem(DB_KEY); location.reload(); } }
+        function testNotification() { document.getElementById('sms-toast').classList.remove('translate-x-96'); setTimeout(() => document.getElementById('sms-toast').classList.add('translate-x-96'), 3000); }
+        function loadTemplate() { 
+            const choice = prompt("输入 1: 写文档, 2: 回邮件"); 
+            const tasks = choice==='1'?["打开空白文档","写下标题","列出3个要点"]:choice==='2'?["打开邮件","点击回复","写'收到'"]:[];
+            tasks.forEach(txt => appData.microTasks.push({ id: Date.now()+Math.random(), text: txt, done: false })); saveData();
+        }
+
+        // --- Missing Functions Restored ---
+        function openProjectModal() { document.getElementById('modal-project').classList.remove('hidden'); document.getElementById('modal-project').classList.add('flex'); }
+        function closeProjectModal() { document.getElementById('modal-project').classList.add('hidden'); document.getElementById('modal-project').classList.remove('flex'); }
+        function createProject() {
+            const name = document.getElementById('new-proj-name').value;
+            const score = parseInt(document.getElementById('score-1').value) + parseInt(document.getElementById('score-2').value) + parseInt(document.getElementById('score-3').value) + parseInt(document.getElementById('score-4').value);
+            appData.projects.push({ id: 'proj_' + Date.now(), name, score, status: 'todo', end: new Date().toISOString().split('T')[0] });
+            saveData(); closeProjectModal(); nav('projects');
+        }
+    </script>
+</body>
+</html>
